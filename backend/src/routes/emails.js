@@ -679,6 +679,7 @@ router.post('/apply-policy/:mailbox_id', authMiddleware, async (req, res, next) 
 });
 
 // POST /emails/sync/:mailbox_id — manual sync trigger
+const manualSyncRunning = new Set();
 router.post('/sync/:mailbox_id', async (req, res) => {
   const db = req.app.locals.db;
   try {
@@ -697,13 +698,24 @@ router.post('/sync/:mailbox_id', async (req, res) => {
     if (!r.rows[0]) return res.status(404).json({ error: 'Casella non trovata' });
     const mailbox = r.rows[0];
     const { applyArchivePolicy, runManualSync } = require('../services/scheduler');
-    // runManualSync scrive la riga in sync_log (anche in caso di errore) e azzera il backoff
-    const n = await runManualSync(mailbox, db);
-    if (applyArchivePolicy) {
-      await applyArchivePolicy(mailbox, db).catch(e => console.error('[Policy]', e.message));
+    // La sync di una casella grande dura piu' di 30 s (timeout di nginx e del
+    // browser): restava "Errore sync" senza motivo anche se la sync finiva bene.
+    // Ora parte in background e risponde subito; il client segue l'esito con
+    // /emails/sync-info. runManualSync scrive la riga in sync_log (errore incluso).
+    if (manualSyncRunning.has(mailboxId)) return res.status(202).json({ started: false, running: true });
+    manualSyncRunning.add(mailboxId);
+    res.status(202).json({ started: true });
+    try {
+      const n = await runManualSync(mailbox, db);
+      if (applyArchivePolicy) {
+        await applyArchivePolicy(mailbox, db).catch(e => console.error('[Policy]', e.message));
+      }
+      console.log(`Manual sync ${mailbox.email}: +${n} emails`);
+    } catch (e) {
+      console.error('Manual sync error:', e.message);
+    } finally {
+      manualSyncRunning.delete(mailboxId);
     }
-    console.log(`Manual sync ${mailbox.email}: +${n} emails`);
-    res.json({ message: 'Sincronizzazione completata', synced: n });
   } catch (err) {
     console.error('Manual sync error:', err.message);
     res.status(500).json({ error: err.message });

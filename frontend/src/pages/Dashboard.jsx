@@ -580,9 +580,21 @@ export default function Dashboard() {
     if (!selectedMailbox || syncing) return
     setSyncing(true)
     try {
-      await api.post('/emails/sync/' + selectedMailbox.id)
+      // La sync parte in background (puo' durare minuti): si segue l'esito dal log
+      const info = (await api.get('/emails/sync-info', { params: { mailbox_id: selectedMailbox.id } })).data
+      const prevStart = info.last?.started_at
+      const r = await api.post('/emails/sync/' + selectedMailbox.id)
+      const already = !!r.data?.running
+      let last = null
+      for (let i = 0; i < 300; i++) { // fino a 15 minuti
+        await new Promise(res => setTimeout(res, 3000))
+        const cur = (await api.get('/emails/sync-info', { params: { mailbox_id: selectedMailbox.id } })).data.last
+        if (cur && cur.status !== 'running' && (already || cur.started_at !== prevStart)) { last = cur; break }
+      }
       await fetchEmails()
-      showMsg('Sincronizzazione completata')
+      if (!last) showMsg('La sincronizzazione sta ancora andando: controlla tra poco nei Log', 'error')
+      else if (last.status === 'error') showMsg(`Errore sync: ${last.error || 'errore sconosciuto'}`, 'error')
+      else showMsg(last.emails_synced > 0 ? `Sincronizzazione completata: ${last.emails_synced} nuove email` : 'Sincronizzazione completata: nessuna novità')
     } catch (e) {
       const detail = e?.response?.data?.error
       showMsg(detail ? `Errore sync: ${detail}` : 'Errore sync', 'error')

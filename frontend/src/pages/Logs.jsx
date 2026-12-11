@@ -567,7 +567,7 @@ function SyncLog() {
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center gap-3">
         <Clock size={16} className="text-amber-600 shrink-0" />
         <p className="text-sm text-amber-800">
-          I log di sincronizzazione vengono conservati per <strong>60 giorni</strong> e poi eliminati automaticamente.
+          I log di sincronizzazione vengono conservati per <strong>30 giorni</strong> e poi eliminati automaticamente.
         </p>
         {lastUpdate && (
           <span className="ml-auto text-xs text-amber-600 shrink-0">

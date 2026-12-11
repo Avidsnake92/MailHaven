@@ -19,6 +19,18 @@
 - Nessun cambio di codice e nessuna nuova versione: i file del sito sono modificati
   solo in locale e non ancora pubblicati.
 
+## [0.2.15] - 2026-12-11
+### Fixed
+- **"Errore sync" senza motivo premendo "Aggiorna" su caselle grandi.** La sync manuale
+  durava piu' di 30 s (timeout di browser e nginx): il pulsante mostrava un errore
+  generico anche se la sync finiva bene e nel Log risultava "Completata". Ora
+  `POST /emails/sync/:id` risponde subito (202) e la sync gira in background, senza
+  avviarne una seconda sulla stessa casella; il pulsante segue l'esito da
+  `/emails/sync-info` (fino a 15 minuti) e mostra le nuove email, "nessuna novita'" o
+  l'errore reale.
+- Log sincronizzazione: il banner diceva 60 giorni, ma i log si cancellano dopo 30;
+  il testo ora dice 30 giorni.
+
 ## [0.2.14] - 2026-12-11
 ### Security
 - **La password della casella poteva comparire come nome della casella.** Il modulo
