@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { confirmDialog, notify, reportError, LoadError, Dialog } from '../components/Feedback'
+import PolicyEditor from '../components/PolicyEditor'
 import { useNavigate } from 'react-router-dom'
 import { format, formatDistanceToNow } from 'date-fns'
 import { it } from 'date-fns/locale'
@@ -11,7 +12,7 @@ import {
   Calendar, Inbox, ChevronDown, ChevronUp, Folder, FolderOpen, Building2,
   Paperclip, Shield, ShieldCheck, ShieldAlert, HelpCircle, Trash2, X,
   RefreshCw, CheckSquare, Square, ArrowUpDown, User, Clock,
-  AlertCircle, AlertTriangle, ExternalLink, Menu, Database, Server
+  AlertCircle, AlertTriangle, ExternalLink, Menu, Database, Server, Settings as SettingsIcon
 } from 'lucide-react'
 
 // ─── Resizable divider hook ───────────────────────────────────────────────────
@@ -352,6 +353,7 @@ export default function Dashboard() {
   const [qfDeleted, setQfDeleted] = useState(!!savedState.qfDeleted)
   const [qfHold, setQfHold] = useState(!!savedState.qfHold)
   const [syncInfo, setSyncInfo] = useState(null)
+  const [showPolicy, setShowPolicy] = useState(false)
   const lastClickedRef = useRef(null)
   const [fromDate, setFromDate] = useState(savedState.fromDate || '')
   const [toDate, setToDate] = useState(savedState.toDate || '')
@@ -735,6 +737,12 @@ export default function Dashboard() {
                 </p>
               )}
             </div>
+            {selectedMailbox && user?.role === 'superadmin' && (
+              <button onClick={() => setShowPolicy(true)} title="Policy di archiviazione" aria-label="Policy di archiviazione"
+                className="p-2 rounded-md text-gray-500 hover:bg-gray-100 border border-gray-200 transition-colors shrink-0">
+                <SettingsIcon size={17} />
+              </button>
+            )}
             {selectedMailbox && (
               <button onClick={handleSync} disabled={syncing} title="Sincronizza ora" aria-label="Sincronizza ora"
                 className="p-2 rounded-md text-gray-500 hover:bg-gray-100 border border-gray-200 transition-colors shrink-0">
@@ -1109,6 +1117,22 @@ export default function Dashboard() {
               <button data-autofocus onClick={() => { setConfirmBulk(null); setPermPhrase(''); setPermInput('') }} disabled={bulkLoading}
                 className="px-4 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">Annulla</button>
             </div>
+          </div>
+        </Dialog>
+      )}
+
+      {showPolicy && selectedMailbox && (
+        <Dialog label="Policy di archiviazione" onClose={() => setShowPolicy(false)} className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col">
+            <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-100 shrink-0">
+              <div className="min-w-0">
+                <h2 className="font-semibold text-gray-900">Policy di archiviazione</h2>
+                <p className="text-xs text-gray-500 truncate">{selectedMailbox.display_name || selectedMailbox.email}</p>
+                <p className="text-xs text-gray-500">Le modifiche si salvano subito.</p>
+              </div>
+              <button onClick={() => setShowPolicy(false)} aria-label="Chiudi" className="text-gray-500 hover:text-gray-700 p-1 shrink-0"><X size={18} /></button>
+            </div>
+            <div className="overflow-y-auto"><PolicyEditor mailbox={selectedMailbox} /></div>
           </div>
         </Dialog>
       )}

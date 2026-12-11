@@ -498,9 +498,20 @@ router.get('/mailboxes', async (req, res) => {
   } catch (err) { res.status(500).json({ error: 'Errore server' }); }
 });
 
+// Il nome visualizzato e' un testo libero mostrato negli elenchi a chi vede la casella.
+// Non deve mai coincidere con la password IMAP: era possibile (un valore finito per errore
+// nel campo sbagliato restava come nome e compariva in chiaro). Vuoto = nessun nome.
+const cleanDisplayName = (name, password) => {
+  const n = String(name == null ? '' : name).trim();
+  if (!n) return null;
+  if (password && n === String(password)) return null;
+  return n.slice(0, 255);
+};
+
 router.post('/mailboxes', async (req, res) => {
   const db = req.app.locals.db;
-  const { client_id, email, display_name, imap_host, imap_port, imap_tls, imap_user, imap_password } = req.body;
+  const { client_id, email, display_name: rawDisplayName, imap_host, imap_port, imap_tls, imap_user, imap_password } = req.body;
+  const display_name = cleanDisplayName(rawDisplayName, imap_password);
   const { encrypt } = require('../services/crypto');
   const ip = getIp(req);
   try {
@@ -566,7 +577,7 @@ router.post('/mailboxes/bulk', async (req, res) => {
         await db.query(
           `INSERT INTO mailboxes (client_id, email, display_name, imap_host, imap_port, imap_tls, imap_user, imap_password_encrypted)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [ownerClientId, email, raw.display_name || null,
+          [ownerClientId, email, cleanDisplayName(raw.display_name, raw.password),
            (raw.imap_host && String(raw.imap_host).trim()) || `mail.${domain}`,
            parseInt(raw.imap_port) || 993,
            raw.imap_tls !== false,
@@ -582,11 +593,20 @@ router.post('/mailboxes/bulk', async (req, res) => {
 
 router.put('/mailboxes/:id', async (req, res, next) => {
   const db = req.app.locals.db;
-  const { client_id, email, display_name, active, imap_host, imap_port, imap_tls, imap_user, imap_password } = req.body;
-  const { encrypt } = require('../services/crypto');
+  const { client_id, email, display_name: rawDisplayName, active, imap_host, imap_port, imap_tls, imap_user, imap_password } = req.body;
+  const { encrypt, decrypt } = require('../services/crypto');
   try {
     const owned = await checkMailbox(db, req, res, req.params.id);
     if (!owned) return;
+    // Nome uguale alla password: nuova (nel form) o gia' salvata. Nel secondo caso basta
+    // risalvare la casella perche' il nome sporco venga tolto.
+    let display_name = cleanDisplayName(rawDisplayName, imap_password);
+    if (display_name && !imap_password) {
+      try {
+        const cur = (await db.query('SELECT imap_password_encrypted FROM mailboxes WHERE id=$1', [req.params.id])).rows[0];
+        if (cur && cur.imap_password_encrypted && decrypt(cur.imap_password_encrypted) === display_name) display_name = null;
+      } catch (e) { /* se la password non si decifra non blocco il salvataggio */ }
+    }
     // Un admin non può riassegnare la casella ad un altro cliente.
     const ownerClientId = isSuper(req) ? scopedClientId(req, client_id) : owned.client_id;
     if (imap_password) {

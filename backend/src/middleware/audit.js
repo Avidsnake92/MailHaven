@@ -2,10 +2,15 @@
 // DELETE/PATCH) andata a buon fine, con una descrizione leggibile in italiano.
 const getIp = (req) => { const fwd = req.headers['x-forwarded-for']; return fwd ? fwd.split(',')[0].trim() : req.socket.remoteAddress; };
 
+const SECRET_KEYS = ['password', 'secret_key', 'sftp_password', 'imap_password', 'token', 'access_key'];
 const redact = (b) => {
   if (!b || typeof b !== 'object') return undefined;
   const c = { ...b };
-  for (const k of ['password', 'secret_key', 'sftp_password', 'imap_password', 'token', 'access_key']) if (k in c) c[k] = '***';
+  // Valori dei campi segreti, per oscurare anche un segreto finito per errore in un altro campo
+  // (es. una password scritta nel "nome visualizzato")
+  const secrets = new Set(SECRET_KEYS.map(k => c[k]).filter(v => typeof v === 'string' && v.length >= 4));
+  for (const k of SECRET_KEYS) if (k in c) c[k] = '***';
+  for (const k of Object.keys(c)) if (typeof c[k] === 'string' && secrets.has(c[k])) c[k] = '***';
   return c;
 };
 

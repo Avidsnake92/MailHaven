@@ -19,6 +19,35 @@
 - Nessun cambio di codice e nessuna nuova versione: i file del sito sono modificati
   solo in locale e non ancora pubblicati.
 
+## [0.2.14] - 2026-12-11
+### Security
+- **La password della casella poteva comparire come nome della casella.** Il modulo
+  riempiva il nome con il primo valore scritto nel campo email e non lo aggiornava
+  piu'; se li' finiva una password (autocompilazione del browser o incolla errato),
+  restava visibile nelle liste. Ora il nome e' un campo a parte ("Nome visualizzato",
+  facoltativo, con avviso), non si deriva piu' dall'email, e i campi email, utente e
+  password della casella hanno l'autocompilazione disattivata.
+- Il server scarta un nome uguale alla password in creazione, modifica (anche
+  confrontandolo con la password gia' salvata) e importazione multipla.
+- Il log attivita' oscura ogni valore uguale a una password (prima il nome finiva in
+  chiaro in `details.body.display_name`).
+- Nuovo script di pulizia `backend/src/scripts/fix-display-names.js`: senza opzioni
+  elenca soltanto; con `--apply` azzera i nomi uguali alla password e oscura le righe
+  di log. Uso: `docker exec mailhaven-backend node src/scripts/fix-display-names.js`.
+  Dopo la pulizia vanno cambiate le password IMAP delle caselle coinvolte.
+
+### Fixed
+- **Menu "⋮" di Amministrazione > Clienti tagliato** (regressione della 0.2.12, dovuta
+  alle tabelle scorrevoli): ora si apre sopra la tabella, verso l'alto se sotto non
+  c'e' spazio, e si chiude con Esc.
+- Policy di archiviazione: se il salvataggio falliva l'errore veniva ignorato e la
+  schermata sembrava salvata; ora mostra l'errore e ripristina il valore.
+
+### Added
+- **Pulsante ingranaggio "Policy di archiviazione"** nella barra della casella (solo
+  superadmin), accanto all'aggiornamento: apre gli stessi criteri di Sistema >
+  Sincronizzazione, che ora usano lo stesso componente.
+
 ## [0.2.13] - 2026-11-06
 ### Fixed
 - **I filtri per data della lista email non funzionavano.** Il Dashboard mandava

@@ -429,11 +429,38 @@ function MailboxPicker({ mailboxes, selected, onChange }) {
 }
 
 function ActionMenu({ onEdit, onDelete }) {
-  const [open, setOpen] = useState(false)
+  // Il menu e' posizionato "fixed" sul pulsante: le tabelle stanno in un contenitore con
+  // scorrimento orizzontale (overflow) che taglierebbe un menu "absolute". Se sotto non c'e'
+  // spazio si apre verso l'alto.
+  const [pos, setPos] = useState(null)   // null = chiuso
+  const btnRef = useRef(null)
+  const open = !!pos
+  const setOpen = (v) => {
+    if (!v) return setPos(null)
+    const r = btnRef.current.getBoundingClientRect()
+    const below = window.innerHeight - r.bottom
+    setPos(below >= 110
+      ? { top: r.bottom + 4, right: window.innerWidth - r.right }
+      : { bottom: window.innerHeight - r.top + 4, right: window.innerWidth - r.right })
+  }
+  useEffect(() => {
+    if (!pos) return
+    const close = () => setPos(null)
+    const onKey = (e) => { if (e.key === 'Escape') close() }
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [pos])
   return (
     <div style={{ position: 'relative', display: 'inline-block' }}>
       <button
-        onClick={() => setOpen(o => !o)}
+        ref={btnRef} aria-label="Azioni" aria-haspopup="menu" aria-expanded={open}
+        onClick={() => setOpen(!open)}
         style={{ padding: '6px', cursor: 'pointer', background: 'none', border: 'none', borderRadius: '6px' }}
         onMouseEnter={e => e.currentTarget.style.background = '#f3f4f6'}
         onMouseLeave={e => e.currentTarget.style.background = 'none'}
@@ -443,11 +470,11 @@ function ActionMenu({ onEdit, onDelete }) {
       {open && (
         <>
           <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 998 }} />
-          <div style={{
-            position: 'absolute',
-            top: '100%',
-            right: 0,
-            marginTop: '4px',
+          <div role="menu" style={{
+            position: 'fixed',
+            top: pos.top,
+            bottom: pos.bottom,
+            right: pos.right,
             zIndex: 999,
             background: 'white',
             border: '1px solid #e5e7eb',
@@ -1157,7 +1184,7 @@ function ImapAccordion({ form, setForm, editItem }) {
           </div>
           <div>
             <label className="block text-xs text-gray-500 mb-1">Username</label>
-            <input value={form.imap_user} onChange={e => setForm({ ...form, imap_user: e.target.value })}
+            <input value={form.imap_user} name="mh-casella-imap-user" autoComplete="off" onChange={e => setForm({ ...form, imap_user: e.target.value })}
               className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none"
               placeholder="Di solito uguale all'email" />
           </div>
@@ -1165,7 +1192,7 @@ function ImapAccordion({ form, setForm, editItem }) {
             <label className="block text-xs text-gray-500 mb-1">
               Password {editItem && <span className="text-gray-500">(lascia vuoto per non cambiare)</span>}
             </label>
-            <input type="password" value={form.imap_password}
+            <input type="password" value={form.imap_password} name="mh-casella-imap-password" autoComplete="new-password"
               onChange={e => setForm({ ...form, imap_password: e.target.value })}
               className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none"
               placeholder="••••••••" />
@@ -1347,11 +1374,14 @@ function MailboxesTab({ branding, user }) {
     setSaving(true); setSaveError('')
     try {
       let mailboxId
+      // Nome vuoto = nessun nome (gli elenchi usano l'indirizzo); mai uguale alla password
+      const dn = (form.display_name || '').trim()
+      const payload = { ...form, display_name: dn && dn !== form.imap_password ? dn : null }
       if (editItem) {
-        await api.put(`/admin/mailboxes/${editItem.id}`, form)
+        await api.put(`/admin/mailboxes/${editItem.id}`, payload)
         mailboxId = editItem.id
       } else {
-        const res = await api.post('/admin/mailboxes', form)
+        const res = await api.post('/admin/mailboxes', payload)
         mailboxId = res.data.id
       }
       // Salva utenti assegnati
@@ -1449,7 +1479,9 @@ function MailboxesTab({ branding, user }) {
       imap_host: provider?.host || f.imap_host || (domain ? `mail.${domain}` : ''),
       imap_port: provider?.port || f.imap_port || 993,
       imap_tls: provider ? provider.tls : f.imap_tls,
-      display_name: f.display_name || email
+      // Il nome visualizzato NON si deriva piu' dall'email digitata: prima catturava il
+      // primo valore scritto nel campo e restava per sempre (anche una password finita
+      // li' per errore). Ora e' un campo a parte, facoltativo.
     }))
   }
   return (
@@ -1736,11 +1768,21 @@ function MailboxesTab({ branding, user }) {
             {/* Email */}
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1">Indirizzo email *</label>
-              <input type="email" value={form.email}
+              <input type="email" value={form.email} name="mh-casella-email" autoComplete="off"
                 onChange={e => handleEmailChange(e.target.value)}
                 disabled={!!editItem}
                 className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 disabled:bg-gray-50 disabled:text-gray-500"
                 placeholder="info@azienda.it" />
+            </div>
+
+            {/* Nome visualizzato */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Nome visualizzato <span className="font-normal text-gray-500">(facoltativo)</span></label>
+              <input value={form.display_name || ''} name="mh-casella-nome" autoComplete="off"
+                onChange={e => setForm({ ...form, display_name: e.target.value })}
+                className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2"
+                placeholder="Es. Segreteria — se vuoto si usa l'indirizzo email" />
+              <p className="text-xs text-gray-500 mt-0.5">Compare negli elenchi al posto dell'indirizzo. Non inserire password.</p>
             </div>
 
             {/* Cliente */}

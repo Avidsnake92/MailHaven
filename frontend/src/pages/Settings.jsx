@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react"
 import { confirmDialog, notify, reportError, LoadError } from '../components/Feedback'
+import PolicyEditor from '../components/PolicyEditor'
 import { useSearchParams } from "react-router-dom"
 import api from '../services/api'
 import { copyText } from '../services/clipboard'
@@ -1060,8 +1061,6 @@ export default function Settings() {
   const [syncInterval, setSyncInterval] = useState('15')
   const [syncEnabled, setSyncEnabled] = useState(true)
   const [mailboxes, setMailboxes] = useState([])
-  const [policies, setPolicies] = useState({})
-  const [savingPolicy, setSavingPolicy] = useState(null)
   const [avUpdateSchedule, setAvUpdateSchedule] = useState('24')
   const [avUpdateTime, setAvUpdateTime] = useState('02:00')
   const [avScanOnOpen, setAvScanOnOpen] = useState(true)
@@ -1117,11 +1116,6 @@ export default function Settings() {
     }).catch(() => {})
     api.get('/admin/mailboxes').then(res => {
       setMailboxes(res.data || [])
-      res.data?.forEach(m => {
-        api.get('/admin/mailboxes/' + m.id + '/policy').then(r => {
-          setPolicies(p => ({ ...p, [m.id]: r.data || {} }))
-        }).catch(() => {})
-      })
     }).catch(() => {})
   }, [])
 
@@ -1251,180 +1245,17 @@ export default function Settings() {
                 <h3 className="text-sm font-semibold text-gray-800 mb-1">Policy di archiviazione</h3>
                 <p className="text-xs text-gray-500 mb-4">Configura per ogni casella cosa archiviare e quando eliminare dall'IMAP.</p>
                 <div className="space-y-4">
-                  {mailboxes.map(m => {
-                    const p = policies[m.id] || {}
-                    const filter = p.filter || {}
-                    const del = p.delete || {}
-                    const save = async (np) => {
-                      setSavingPolicy(m.id)
-                      await api.put('/admin/mailboxes/' + m.id + '/policy', np).catch(() => {})
-                      setPolicies(prev => ({ ...prev, [m.id]: np }))
-                      setSavingPolicy(null)
-                    }
-                    const saveFilter = (fk, fv) => save({ ...p, filter: { ...filter, [fk]: fv } })
-                    const saveDel = (dk, dv) => save({ ...p, delete: { ...del, [dk]: dv } })
-
-                    return (
-                      <div key={m.id} className="border border-gray-200 rounded-xl overflow-hidden">
-                        {/* Header casella */}
-                        <div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-b border-gray-200">
-                          <div>
-                            <p className="text-sm font-semibold text-gray-900">{m.display_name || m.email}</p>
-                            <p className="text-xs text-gray-500">{m.email}</p>
-                          </div>
-                        </div>
-
-                        <div className="p-4 space-y-5">
-                          {/* ── SEZIONE FILTRO ── */}
-                          <div>
-                            <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Filtro — Cosa archiviare</p>
-                            <div className="space-y-3">
-                              {/* Includi non letti */}
-                              <label className="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox"
-                                  checked={filter.include_unread !== false}
-                                  onChange={e => saveFilter('include_unread', e.target.checked)}
-                                  className="w-4 h-4 rounded text-blue-600" />
-                                <span className="text-sm text-gray-700">Archivia anche messaggi non letti</span>
-                              </label>
-
-                              {/* Data da */}
-                              <div className="space-y-1.5">
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                  <input type="checkbox"
-                                    checked={!!filter.date_from_enabled}
-                                    onChange={e => saveFilter('date_from_enabled', e.target.checked)}
-                                    className="w-4 h-4 rounded text-blue-600" />
-                                  <span className="text-sm text-gray-700">Archivia solo messaggi più recenti di</span>
-                                </label>
-                                {filter.date_from_enabled && (
-                                  <div className="ml-6 flex items-center gap-2 flex-wrap">
-                                    <select aria-label="Unità della data iniziale" value={filter.date_from_type || 'days'}
-                                      onChange={e => saveFilter('date_from_type', e.target.value)}
-                                      className={selectClass + ' w-28'}>
-                                      <option value="days">Intervallo</option>
-                                      <option value="date">Data fissa</option>
-                                    </select>
-                                    {filter.date_from_type === 'date' ? (
-                                      <input type="date" value={filter.date_from || ''}
-                                        onChange={e => saveFilter('date_from', e.target.value)}
-                                        className="text-sm border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                                    ) : (
-                                      <div className="flex items-center gap-1.5">
-                                        <input type="number" min="1" max="3650" value={filter.date_from_days || 30}
-                                          onChange={e => saveFilter('date_from_days', parseInt(e.target.value))}
-                                          className="w-20 text-sm border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                                        <span className="text-xs text-gray-500">giorni fa</span>
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* Data a */}
-                              <div className="space-y-1.5">
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                  <input type="checkbox"
-                                    checked={!!filter.date_to_enabled}
-                                    onChange={e => saveFilter('date_to_enabled', e.target.checked)}
-                                    className="w-4 h-4 rounded text-blue-600" />
-                                  <span className="text-sm text-gray-700">Archivia solo messaggi antecedenti a</span>
-                                </label>
-                                {filter.date_to_enabled && (
-                                  <div className="ml-6 flex items-center gap-2 flex-wrap">
-                                    <select aria-label="Unità della data finale" value={filter.date_to_type || 'days'}
-                                      onChange={e => saveFilter('date_to_type', e.target.value)}
-                                      className={selectClass + ' w-28'}>
-                                      <option value="days">Intervallo</option>
-                                      <option value="date">Data fissa</option>
-                                    </select>
-                                    {filter.date_to_type === 'date' ? (
-                                      <input type="date" value={filter.date_to || ''}
-                                        onChange={e => saveFilter('date_to', e.target.value)}
-                                        className="text-sm border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                                    ) : (
-                                      <div className="flex items-center gap-1.5">
-                                        <input type="number" min="1" max="3650" value={filter.date_to_days || 90}
-                                          onChange={e => saveFilter('date_to_days', parseInt(e.target.value))}
-                                          className="w-20 text-sm border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                                        <span className="text-xs text-gray-500">giorni fa</span>
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* ── SEZIONE ELIMINA ── */}
-                          <div className="border-t border-gray-100 pt-4">
-                            <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Elimina — Quando rimuovere dall'IMAP</p>
-                            <div className="space-y-3">
-                              <select aria-label="Quando eliminare le email dall'IMAP" value={del.mode || 'never'}
-                                onChange={e => saveDel('mode', e.target.value)}
-                                className={selectClass}>
-                                <option value="never">Mai — mantieni sull'IMAP</option>
-                                <option value="immediately">Immediatamente dopo l'archiviazione</option>
-                                <option value="after_days">Almeno X giorni dopo l'archiviazione</option>
-                                <option value="older_than">Se il messaggio è antecedente a X giorni</option>
-                              </select>
-
-                              {(del.mode === 'after_days' || del.mode === 'older_than') && (
-                                <div className="flex items-center gap-2 ml-1">
-                                  <input type="number" min="1" max="3650"
-                                    value={del.days || 30}
-                                    onChange={e => saveDel('days', parseInt(e.target.value))}
-                                    className="w-20 text-sm border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                                  <span className="text-xs text-gray-500">giorni</span>
-                                </div>
-                              )}
-
-                              {del.mode !== 'never' && (
-                                <label className="flex items-center gap-2 cursor-pointer mt-1">
-                                  <input type="checkbox"
-                                    checked={!!del.include_flagged}
-                                    onChange={e => saveDel('include_flagged', e.target.checked)}
-                                    className="w-4 h-4 rounded text-blue-600" />
-                                  <span className="text-sm text-gray-700">Elimina anche i messaggi contrassegnati (flag)</span>
-                                </label>
-                              )}
-                            </div>
-                          </div>
-
-                          {savingPolicy === m.id && (
-                            <p className="text-xs text-blue-500 flex items-center gap-1">
-                              <Loader2 size={11} className="animate-spin" /> Salvataggio...
-                            </p>
-                          )}
-
-                          {/* Applica policy alle email già archiviate */}
-                          {del.mode && del.mode !== 'never' && (
-                            <div className="border-t border-gray-100 pt-3 mt-1">
-                              <button
-                                onClick={async () => {
-                                  if (!(await confirmDialog({
-                                    title: 'Applicare la policy alle email già archiviate?',
-                                    message: `Casella: ${m.email}\n\nLe email che rientrano nei criteri verranno ELIMINATE dal server IMAP (restano nell'archivio MailHaven).`,
-                                    confirmLabel: 'Applica policy',
-                                    danger: true,
-                                  }))) return;
-                                  try {
-                                    const res = await api.post(`/emails/apply-policy/${m.id}`);
-                                    notify(res.data.message, 'success');
-                                  } catch (e) {
-                                    reportError(e);
-                                  }
-                                }}
-                                className="flex items-center gap-1.5 text-xs px-3 py-1.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors font-medium">
-                                ⚡ Applica policy alle email già archiviate
-                              </button>
-                              <p className="text-xs text-gray-500 mt-1">Elimina dall'IMAP le email già in archivio che rientrano nei criteri configurati.</p>
-                            </div>
-                          )}
+                  {mailboxes.map(m => (
+                    <div key={m.id} className="border border-gray-200 rounded-xl overflow-hidden">
+                      <div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-b border-gray-200">
+                        <div>
+                          <p className="text-sm font-semibold text-gray-900">{m.display_name || m.email}</p>
+                          <p className="text-xs text-gray-500">{m.email}</p>
                         </div>
                       </div>
-                    )
-                  })}
+                      <PolicyEditor mailbox={m} />
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
